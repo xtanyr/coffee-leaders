@@ -1,7 +1,21 @@
 import { Router } from 'express';
 import prisma from '../prisma';
+import { isValidPipRiskForSave, normalizePipRiskHorizons } from '../services/pipRisk';
 
 export const router = Router();
+
+const parseRiskPercent = (value: unknown): number | null => {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+const parseManualRisk = (value: unknown): number | null | undefined => {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed)) : null;
+};
 
 // GET /api/leaders - Get all leaders
 router.get('/', async (req, res) => {
@@ -82,6 +96,25 @@ router.post('/', async (req, res) => {
       manualAttritionRisk12
     } = req.body;
 
+    const pipNameValue = typeof pipName === 'string' && pipName.trim() ? pipName : null;
+    const pipRiskValue = parseRiskPercent(pipSuccessChance);
+    if (!isValidPipRiskForSave(pipNameValue, pipRiskValue)) {
+      res.status(400).json({ error: 'Выберите один из уровней риска ухода по итогам ИПВ' });
+      return;
+    }
+
+    const submittedHorizons = {
+      manualAttritionRisk: parseManualRisk(manualAttritionRisk) ?? null,
+      manualAttritionRisk6: parseManualRisk(manualAttritionRisk6) ?? null,
+      manualAttritionRisk9: parseManualRisk(manualAttritionRisk9) ?? null,
+      manualAttritionRisk12: parseManualRisk(manualAttritionRisk12) ?? null,
+    };
+    const normalizedHorizons = normalizePipRiskHorizons(
+      submittedHorizons,
+      pipNameValue,
+      pipRiskValue,
+    );
+
     const leader = await prisma.leader.create({
       data: {
         name,
@@ -90,13 +123,17 @@ router.post('/', async (req, res) => {
         birthDate: new Date(birthDate),
         city,
         coffeeShop,
-        pipName: pipName || null,
+        pipName: pipNameValue,
         pipEndDate: pipEndDate ? new Date(pipEndDate) : null,
-        pipSuccessChance: pipSuccessChance !== null && pipSuccessChance !== undefined && pipSuccessChance !== '' ? parseInt(pipSuccessChance) : null,
-        ...(manualAttritionRisk !== undefined && { manualAttritionRisk: manualAttritionRisk !== null ? parseFloat(manualAttritionRisk) : null }),
-        ...(manualAttritionRisk6 !== undefined && { manualAttritionRisk6: manualAttritionRisk6 !== null ? parseFloat(manualAttritionRisk6) : null }),
-        ...(manualAttritionRisk9 !== undefined && { manualAttritionRisk9: manualAttritionRisk9 !== null ? parseFloat(manualAttritionRisk9) : null }),
-        ...(manualAttritionRisk12 !== undefined && { manualAttritionRisk12: manualAttritionRisk12 !== null ? parseFloat(manualAttritionRisk12) : null }),
+        pipSuccessChance: pipRiskValue,
+        ...(pipNameValue
+          ? normalizedHorizons
+          : {
+              ...(manualAttritionRisk !== undefined && { manualAttritionRisk: parseManualRisk(manualAttritionRisk) }),
+              ...(manualAttritionRisk6 !== undefined && { manualAttritionRisk6: parseManualRisk(manualAttritionRisk6) }),
+              ...(manualAttritionRisk9 !== undefined && { manualAttritionRisk9: parseManualRisk(manualAttritionRisk9) }),
+              ...(manualAttritionRisk12 !== undefined && { manualAttritionRisk12: parseManualRisk(manualAttritionRisk12) }),
+            }),
       },
     });
 
@@ -127,8 +164,59 @@ router.put('/:id', async (req, res) => {
       manualAttritionRisk12
     } = req.body;
 
+    const idValue = parseInt(id, 10);
+    const existingLeader = await prisma.leader.findUnique({ where: { id: idValue } });
+    if (!existingLeader) {
+      res.status(404).json({ error: 'Leader not found' });
+      return;
+    }
+
+    const pipNameValue =
+      pipName === undefined
+        ? existingLeader.pipName
+        : typeof pipName === 'string' && pipName.trim()
+          ? pipName
+          : null;
+    const pipRiskValue = pipSuccessChance === undefined
+      ? existingLeader.pipSuccessChance
+      : parseRiskPercent(pipSuccessChance);
+    if (!isValidPipRiskForSave(
+      pipNameValue,
+      pipRiskValue,
+      existingLeader.pipName,
+      existingLeader.pipSuccessChance,
+    )) {
+      res.status(400).json({ error: 'Выберите один из уровней риска ухода по итогам ИПВ' });
+      return;
+    }
+
+    const riskHorizonFields = [
+      'manualAttritionRisk',
+      'manualAttritionRisk6',
+      'manualAttritionRisk9',
+      'manualAttritionRisk12',
+    ] as const;
+    const mergedHorizons = Object.fromEntries(
+      riskHorizonFields.map((field) => [
+        field,
+        parseManualRisk(req.body[field]) === undefined
+          ? existingLeader[field]
+          : parseManualRisk(req.body[field]) ?? null,
+      ]),
+    ) as {
+      manualAttritionRisk: number | null;
+      manualAttritionRisk6: number | null;
+      manualAttritionRisk9: number | null;
+      manualAttritionRisk12: number | null;
+    };
+    const normalizedHorizons = normalizePipRiskHorizons(
+      mergedHorizons,
+      pipNameValue,
+      pipRiskValue,
+    );
+
     const leader = await prisma.leader.update({
-      where: { id: parseInt(id) },
+      where: { id: idValue },
       data: {
         name,
         startDate: new Date(startDate),
@@ -136,13 +224,17 @@ router.put('/:id', async (req, res) => {
         birthDate: new Date(birthDate),
         city,
         coffeeShop,
-        pipName: pipName !== undefined ? pipName : undefined,
+        pipName: pipName !== undefined ? pipNameValue : undefined,
         pipEndDate: pipEndDate !== undefined ? (pipEndDate ? new Date(pipEndDate) : null) : undefined,
-        pipSuccessChance: pipSuccessChance !== undefined ? (pipSuccessChance !== null && pipSuccessChance !== '' ? parseInt(pipSuccessChance) : null) : undefined,
-        ...(manualAttritionRisk !== undefined && { manualAttritionRisk: manualAttritionRisk !== null ? parseFloat(manualAttritionRisk) : null }),
-        ...(manualAttritionRisk6 !== undefined && { manualAttritionRisk6: manualAttritionRisk6 !== null ? parseFloat(manualAttritionRisk6) : null }),
-        ...(manualAttritionRisk9 !== undefined && { manualAttritionRisk9: manualAttritionRisk9 !== null ? parseFloat(manualAttritionRisk9) : null }),
-        ...(manualAttritionRisk12 !== undefined && { manualAttritionRisk12: manualAttritionRisk12 !== null ? parseFloat(manualAttritionRisk12) : null }),
+        pipSuccessChance: pipSuccessChance !== undefined ? pipRiskValue : undefined,
+        ...(pipNameValue
+          ? normalizedHorizons
+          : {
+              ...(manualAttritionRisk !== undefined && { manualAttritionRisk: parseManualRisk(manualAttritionRisk) }),
+              ...(manualAttritionRisk6 !== undefined && { manualAttritionRisk6: parseManualRisk(manualAttritionRisk6) }),
+              ...(manualAttritionRisk9 !== undefined && { manualAttritionRisk9: parseManualRisk(manualAttritionRisk9) }),
+              ...(manualAttritionRisk12 !== undefined && { manualAttritionRisk12: parseManualRisk(manualAttritionRisk12) }),
+            }),
       },
     });
 

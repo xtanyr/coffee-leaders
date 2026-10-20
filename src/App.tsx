@@ -23,6 +23,44 @@ const CITIES: City[] = [
 
 const ANALYTICS_HORIZON_MONTHS = 12;
 
+const PIP_RISK_OPTIONS = [
+  {
+    value: 10,
+    label: 'Очень низкий — 10%',
+    description: 'Рейтинг уже растёт, план ИПВ выполняется, лидер сам инициирует действия',
+  },
+  {
+    value: 30,
+    label: 'Низкий — 30%',
+    description: 'Есть сдвиги, но нестабильные; план выполняется после напоминаний',
+  },
+  {
+    value: 50,
+    label: 'Средний — 50%',
+    description: 'Динамики пока нет, но лидер включён и признаёт проблему',
+  },
+  {
+    value: 70,
+    label: 'Высокий — 70%',
+    description: 'План выполняется формально, рейтинг стоит или падает',
+  },
+  {
+    value: 90,
+    label: 'Очень высокий — 90%',
+    description: 'Лидер не принимает проблему или не выполняет план',
+  },
+] as const;
+
+const isConfiguredPipRisk = (value: string) =>
+  PIP_RISK_OPTIONS.some((option) => String(option.value) === value);
+
+const getPipRiskBaseline = (pipName: string, pipRiskPercent: string): number | null => {
+  if (!pipName.trim() || pipRiskPercent.trim() === '') return null;
+  const riskPercent = Number(pipRiskPercent);
+  if (!Number.isFinite(riskPercent) || riskPercent < 0 || riskPercent > 100) return null;
+  return riskPercent / 100;
+};
+
 const STORAGE_KEYS = {
   cityFilter: 'coffee-leaders:lastCityFilter',
   showOnlyActive: 'coffee-leaders:showOnlyActive'
@@ -357,11 +395,54 @@ function App() {
   const clearAttritionRisk = () => {
     setLeaderForm((prev) => ({
       ...prev,
-      manualAttritionRisk: '',
-      manualAttritionRisk6: '',
-      manualAttritionRisk9: '',
-      manualAttritionRisk12: ''
+      manualAttritionRisk: getPipRiskBaseline(prev.pipName, prev.pipSuccessChance)?.toString() ?? '',
+      manualAttritionRisk6: getPipRiskBaseline(prev.pipName, prev.pipSuccessChance)?.toString() ?? '',
+      manualAttritionRisk9: getPipRiskBaseline(prev.pipName, prev.pipSuccessChance)?.toString() ?? '',
+      manualAttritionRisk12: getPipRiskBaseline(prev.pipName, prev.pipSuccessChance)?.toString() ?? ''
     }));
+  };
+
+  const handlePipRiskChange = (pipRiskPercent: string) => {
+    setLeaderForm((prev) => {
+      const baseline = getPipRiskBaseline(prev.pipName, pipRiskPercent);
+      if (baseline === null) {
+        return { ...prev, pipSuccessChance: pipRiskPercent };
+      }
+
+      const keepAtLeastBaseline = (value: string) => {
+        const current = Number(value);
+        return (!value.trim() || !Number.isFinite(current)
+          ? baseline
+          : Math.max(baseline, Math.min(1, current))).toString();
+      };
+
+      return {
+        ...prev,
+        pipSuccessChance: pipRiskPercent,
+        manualAttritionRisk: keepAtLeastBaseline(prev.manualAttritionRisk),
+        manualAttritionRisk6: keepAtLeastBaseline(prev.manualAttritionRisk6),
+        manualAttritionRisk9: keepAtLeastBaseline(prev.manualAttritionRisk9),
+        manualAttritionRisk12: keepAtLeastBaseline(prev.manualAttritionRisk12),
+      };
+    });
+  };
+
+  const handleManualRiskChange = (
+    field: 'manualAttritionRisk' | 'manualAttritionRisk6' | 'manualAttritionRisk9' | 'manualAttritionRisk12',
+    value: string,
+  ) => {
+    setLeaderForm((prev) => {
+      const baseline = getPipRiskBaseline(prev.pipName, prev.pipSuccessChance);
+      if (baseline === null) {
+        return { ...prev, [field]: value };
+      }
+
+      const parsed = Number(value);
+      const bounded = !value.trim() || !Number.isFinite(parsed)
+        ? baseline
+        : Math.max(baseline, Math.min(1, parsed));
+      return { ...prev, [field]: bounded.toString() };
+    });
   };
 
   const hasManualAttritionRiskValues = Boolean(
@@ -370,6 +451,12 @@ function App() {
     leaderForm.manualAttritionRisk9 ||
     leaderForm.manualAttritionRisk12
   );
+  const selectedPipRiskOption = PIP_RISK_OPTIONS.find(
+    (option) => String(option.value) === leaderForm.pipSuccessChance,
+  );
+  const isLegacyPipRisk =
+    leaderForm.pipSuccessChance !== '' && !isConfiguredPipRisk(leaderForm.pipSuccessChance);
+  const activePipRiskBaseline = getPipRiskBaseline(leaderForm.pipName, leaderForm.pipSuccessChance);
 
   const handleLeaderSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -479,6 +566,16 @@ function App() {
   };
 
   const editLeader = (leader: Leader) => {
+    const pipRiskPercent =
+      leader.pipSuccessChance !== null && leader.pipSuccessChance !== undefined
+        ? leader.pipSuccessChance.toString()
+        : '';
+    const pipRiskBaseline = getPipRiskBaseline(leader.pipName || '', pipRiskPercent);
+    const formatHorizonRisk = (value: number | null | undefined) => {
+      if (value === null || value === undefined) return pipRiskBaseline?.toString() ?? '';
+      return pipRiskBaseline === null ? value.toString() : Math.max(value, pipRiskBaseline).toString();
+    };
+
     setLeaderForm({
       name: leader.name,
       startDate: leader.startDate.split('T')[0],
@@ -488,26 +585,11 @@ function App() {
       coffeeShop: leader.coffeeShop,
       pipName: leader.pipName || '',
       pipEndDate: leader.pipEndDate ? leader.pipEndDate.split('T')[0] : '',
-      pipSuccessChance:
-        leader.pipSuccessChance !== null && leader.pipSuccessChance !== undefined
-          ? leader.pipSuccessChance.toString()
-          : '',
-      manualAttritionRisk:
-        leader.manualAttritionRisk !== null && leader.manualAttritionRisk !== undefined
-          ? leader.manualAttritionRisk.toString()
-          : '',
-      manualAttritionRisk6:
-        leader.manualAttritionRisk6 !== null && leader.manualAttritionRisk6 !== undefined
-          ? leader.manualAttritionRisk6.toString()
-          : '',
-      manualAttritionRisk9:
-        leader.manualAttritionRisk9 !== null && leader.manualAttritionRisk9 !== undefined
-          ? leader.manualAttritionRisk9.toString()
-          : '',
-      manualAttritionRisk12:
-        leader.manualAttritionRisk12 !== null && leader.manualAttritionRisk12 !== undefined
-          ? leader.manualAttritionRisk12.toString()
-          : ''
+      pipSuccessChance: pipRiskPercent,
+      manualAttritionRisk: formatHorizonRisk(leader.manualAttritionRisk),
+      manualAttritionRisk6: formatHorizonRisk(leader.manualAttritionRisk6),
+      manualAttritionRisk9: formatHorizonRisk(leader.manualAttritionRisk9),
+      manualAttritionRisk12: formatHorizonRisk(leader.manualAttritionRisk12)
     });
     setEditingLeader(leader);
     setActiveTab('leader');
@@ -1024,7 +1106,7 @@ function App() {
                                 )}
                                 {leader.pipSuccessChance !== null && leader.pipSuccessChance !== undefined && (
                                   <div>
-                                    <span className="pip-label">Вероятность неудачи: </span>
+                                    <span className="pip-label">Риск ухода: </span>
                                     <span className={`pip-chance ${
                                       leader.pipSuccessChance >= 70 ? 'pip-chance-high' :
                                       leader.pipSuccessChance >= 30 ? 'pip-chance-medium' : 'pip-chance-low'
@@ -1373,16 +1455,35 @@ function App() {
                   </div>
                   
                   <div className="form-group">
-                    <label className="form-label">Вероятность неудачи (%)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      className="form-input"
+                    <label className="form-label" htmlFor="pip-risk-select">
+                      Риск ухода с позиции по итогам ИПВ
+                    </label>
+                    <select
+                      id="pip-risk-select"
+                      className="form-select"
                       value={leaderForm.pipSuccessChance}
-                      onChange={(e) => setLeaderForm({...leaderForm, pipSuccessChance: e.target.value})}
-                      placeholder="0-100"
-                    />
+                      onChange={(e) => handlePipRiskChange(e.target.value)}
+                      required={Boolean(leaderForm.pipName.trim())}
+                      disabled={!leaderForm.pipName.trim()}
+                      aria-describedby="pip-risk-description"
+                    >
+                      <option value="">Выберите уровень риска</option>
+                      {isLegacyPipRisk && (
+                        <option value={leaderForm.pipSuccessChance}>
+                          Сохранено ранее — {leaderForm.pipSuccessChance}%
+                        </option>
+                      )}
+                      {PIP_RISK_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value} title={option.description}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                    <div id="pip-risk-description" className="form-hint" aria-live="polite">
+                      {selectedPipRiskOption?.description ?? (isLegacyPipRisk
+                        ? 'Сохранённое ранее значение оставлено без изменений. Выберите новый уровень, чтобы обновить риск.'
+                        : 'Выберите уровень риска, который ожидается по итогам ИПВ.')}
+                    </div>
                   </div>
 
                   <div className="pip-actions">
@@ -1392,64 +1493,73 @@ function App() {
                       onClick={clearPipFields}
                       disabled={!hasPipValues}
                     >
-                      Удалить ИПВ
+                      Завершить ИПВ
                     </button>
                   </div>
                   
                    <h3 className="form-section-title">Риск ухода (экспертная оценка)</h3>
+                   {activePipRiskBaseline !== null && (
+                     <p className="form-hint pip-risk-floor-hint">
+                       Не ниже риска по ИПВ — он входит во все горизонты.
+                     </p>
+                   )}
                    
                    <div className="form-group">
-                     <label className="form-label">Риск ухода на 3 мес (0-1)</label>
+                     <label className="form-label" htmlFor="attrition-risk-3">Риск ухода на 3 мес (0-1)</label>
                      <input
+                       id="attrition-risk-3"
                        type="number"
-                       min="0"
+                       min={activePipRiskBaseline ?? 0}
                        max="1"
                        step="0.01"
                        className="form-input"
                        value={leaderForm.manualAttritionRisk}
-                       onChange={(e) => setLeaderForm({...leaderForm, manualAttritionRisk: e.target.value})}
+                       onChange={(e) => handleManualRiskChange('manualAttritionRisk', e.target.value)}
                        placeholder="Оставьте пустым для автоматического расчета"
                      />
                    </div>
 
                    <div className="form-group">
-                     <label className="form-label">Риск ухода на 6 мес (0-1)</label>
+                     <label className="form-label" htmlFor="attrition-risk-6">Риск ухода на 6 мес (0-1)</label>
                      <input
+                       id="attrition-risk-6"
                        type="number"
-                       min="0"
+                       min={activePipRiskBaseline ?? 0}
                        max="1"
                        step="0.01"
                        className="form-input"
                        value={leaderForm.manualAttritionRisk6}
-                       onChange={(e) => setLeaderForm({...leaderForm, manualAttritionRisk6: e.target.value})}
+                       onChange={(e) => handleManualRiskChange('manualAttritionRisk6', e.target.value)}
                        placeholder="Оставьте пустым для автоматического расчета"
                      />
                    </div>
 
                    <div className="form-group">
-                     <label className="form-label">Риск ухода на 9 мес (0-1)</label>
+                     <label className="form-label" htmlFor="attrition-risk-9">Риск ухода на 9 мес (0-1)</label>
                      <input
+                       id="attrition-risk-9"
                        type="number"
-                       min="0"
+                       min={activePipRiskBaseline ?? 0}
                        max="1"
                        step="0.01"
                        className="form-input"
                        value={leaderForm.manualAttritionRisk9}
-                       onChange={(e) => setLeaderForm({...leaderForm, manualAttritionRisk9: e.target.value})}
+                       onChange={(e) => handleManualRiskChange('manualAttritionRisk9', e.target.value)}
                        placeholder="Оставьте пустым для автоматического расчета"
                      />
                    </div>
 
                    <div className="form-group">
-                     <label className="form-label">Риск ухода на 12 мес (0-1)</label>
+                     <label className="form-label" htmlFor="attrition-risk-12">Риск ухода на 12 мес (0-1)</label>
                      <input
+                       id="attrition-risk-12"
                        type="number"
-                       min="0"
+                       min={activePipRiskBaseline ?? 0}
                        max="1"
                        step="0.01"
                        className="form-input"
                        value={leaderForm.manualAttritionRisk12}
-                       onChange={(e) => setLeaderForm({...leaderForm, manualAttritionRisk12: e.target.value})}
+                       onChange={(e) => handleManualRiskChange('manualAttritionRisk12', e.target.value)}
                        placeholder="Оставьте пустым для автоматического расчета"
                      />
                    </div>

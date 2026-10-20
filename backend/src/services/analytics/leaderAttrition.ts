@@ -152,11 +152,7 @@ function getPipRiskFactor(leader: Leader, reference: Date): number {
   const normalizeChance = (value: number) => Math.max(0, Math.min(100, value));
 
   if (leader.pipSuccessChance !== null && leader.pipSuccessChance !== undefined) {
-    const inverse = 1 - normalizeChance(leader.pipSuccessChance) / 100;
-    if (inverse <= 0) {
-      return 0;
-    }
-    return 0.2 + 0.8 * inverse;
+    return 0.2 + 0.8 * (normalizeChance(leader.pipSuccessChance) / 100);
   }
 
   if (leader.pipEndDate && new Date(leader.pipEndDate) < reference) {
@@ -508,7 +504,7 @@ export function buildFeatureVector(
   const pipSuccessChance = leader.pipSuccessChance ?? null;
   const pipSeverity = pipActive
     ? pipSuccessChance !== null
-      ? Math.max(0, Math.min(1, (100 - pipSuccessChance) / 100))
+      ? Math.max(0, Math.min(1, pipSuccessChance / 100))
       : 0.5
     : 0;
 
