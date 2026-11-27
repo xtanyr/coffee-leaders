@@ -10,6 +10,7 @@ import {
   LeaderAttritionInsight,
 } from './types';
 import { leadersApi, coffeeShopsApi, auditApi, analyticsApi } from './api';
+import CityChangeLog from './CityChangeLog';
 
 const CITIES: City[] = [
   'Омск',
@@ -1345,6 +1346,8 @@ function App() {
           )}
         </div>
       </section>
+
+      <CityChangeLog city={currentCityFilter} refreshKey={leaders} />
 
       {/* Modal for forms */}
       {showFormModal && (

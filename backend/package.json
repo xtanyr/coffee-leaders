@@ -7,7 +7,7 @@
     "start": "node dist/src/server.js",
     "dev": "tsx src/server.ts",
     "seed": "tsx prisma/seed.ts",
-    "test": "node --import tsx --test src/services/pipRisk.test.ts"
+    "test": "node --import tsx --test \"src/**/*.test.ts\""
   },
   "keywords": [],
   "author": "",

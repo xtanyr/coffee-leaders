@@ -1538,3 +1538,23 @@
     text-align: left;
   }
 }
+
+
+.city-change-log {
+  margin: 24px 0;
+  padding: 16px 20px;
+  background: #fff;
+  border-radius: 8px;
+}
+.city-change-log-title {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+.city-change-log-list {
+  margin: 0;
+  padding-left: 20px;
+}
+.city-change-log-hint {
+  margin: 0;
+  color: #6b7280;
+}

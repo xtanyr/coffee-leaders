@@ -52,3 +52,12 @@ model AuditEntry {
 
   @@map("audit_entries")
 }
+
+model LeaderChange {
+  id        Int      @id @default(autoincrement())
+  city      String
+  createdAt DateTime @default(now())
+
+  @@index([city, createdAt])
+  @@map("leader_changes")
+}

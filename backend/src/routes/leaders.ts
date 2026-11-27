@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import prisma from '../prisma';
 import { isValidPipRiskForSave, normalizePipRiskHorizons } from '../services/pipRisk';
+import { trackedFieldsChanged } from '../services/leaderChanges';
 
 export const router = Router();
 
@@ -115,7 +116,8 @@ router.post('/', async (req, res) => {
       pipRiskValue,
     );
 
-    const leader = await prisma.leader.create({
+    const leader = await prisma.$transaction(async (tx) => {
+    const created = await tx.leader.create({
       data: {
         name,
         startDate: new Date(startDate),
@@ -135,6 +137,11 @@ router.post('/', async (req, res) => {
               ...(manualAttritionRisk12 !== undefined && { manualAttritionRisk12: parseManualRisk(manualAttritionRisk12) }),
             }),
       },
+    });
+    if (trackedFieldsChanged(null, created)) {
+      await tx.leaderChange.create({ data: { city: created.city } });
+    }
+    return created;
     });
 
     res.status(201).json(leader);
@@ -215,7 +222,10 @@ router.put('/:id', async (req, res) => {
       pipRiskValue,
     );
 
-    const leader = await prisma.leader.update({
+    const leader = await prisma.$transaction(async (tx) => {
+    // Compare with the row as it is inside the transaction, not with the earlier read.
+    const before = await tx.leader.findUnique({ where: { id: idValue } });
+    const updated = await tx.leader.update({
       where: { id: idValue },
       data: {
         name,
@@ -236,6 +246,11 @@ router.put('/:id', async (req, res) => {
               ...(manualAttritionRisk12 !== undefined && { manualAttritionRisk12: parseManualRisk(manualAttritionRisk12) }),
             }),
       },
+    });
+    if (trackedFieldsChanged(before, updated)) {
+      await tx.leaderChange.create({ data: { city: updated.city } });
+    }
+    return updated;
     });
 
     res.json(leader);

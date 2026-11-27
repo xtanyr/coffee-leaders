@@ -6,6 +6,7 @@ import {
   AuditEntry,
   AttritionReport,
 } from './types';
+import { notifyIfUnauthorized, setUnauthorizedHandler } from './unauthorized';
 
 // Relative /api is proxied to the backend by src/setupProxy.js (dev server / pm2 on same host).
 // Override with REACT_APP_API_URL when serving a static build behind another reverse proxy.
@@ -37,10 +38,13 @@ api.interceptors.request.use(
   }
 );
 
+export { setUnauthorizedHandler };
+
 // Add response interceptor for error handling
 api.interceptors.response.use(
   response => response,
   error => {
+    notifyIfUnauthorized(error);
     if (error.response) {
       // The request was made and the server responded with a status code
       console.error('[API] Response error:', {
@@ -61,6 +65,12 @@ api.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+// Access code API
+export const authApi = {
+  check: () => api.get<{ ok: boolean }>('/auth/check'),
+  login: (code: string) => api.post<{ ok: boolean }>('/auth/login', { code }),
+};
 
 // Leaders API
 export const leadersApi = {
@@ -86,6 +96,17 @@ export const coffeeShopsApi = {
 };
 
 // Audit API
+export interface LeaderChangeEntry {
+  id: number;
+  city: string;
+  createdAt: string;
+}
+
+export const leaderChangesApi = {
+  getRecent: (city: string) =>
+    api.get<LeaderChangeEntry[]>('/leader-changes', { params: { city } }),
+};
+
 export const auditApi = {
   getEntries: (city?: string) =>
     api.get<AuditEntry[]>(

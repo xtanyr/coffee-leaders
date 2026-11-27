@@ -1,0 +1,72 @@
+.access-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--color-canvas);
+}
+
+.access-card {
+  width: 100%;
+  max-width: 360px;
+  display: grid;
+  gap: 10px;
+  padding: 28px 24px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-panel);
+}
+
+.access-title {
+  font-size: 1.5rem;
+  font-weight: 650;
+  color: var(--color-text);
+}
+
+.access-label {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+.access-input {
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.access-button {
+  min-height: 42px;
+  padding: 8px 15px;
+  border: 1px solid var(--color-brand);
+  border-radius: var(--radius-control);
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.16s ease;
+}
+
+.access-button:hover:not(:disabled) {
+  background: var(--color-brand-hover);
+}
+
+.access-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.access-message {
+  min-height: 1.4em;
+  color: var(--color-danger);
+  font-size: 0.9rem;
+}
+
+.access-hint {
+  color: var(--color-text-muted);
+}
