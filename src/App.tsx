@@ -11,6 +11,7 @@ import {
 } from './types';
 import { leadersApi, coffeeShopsApi, auditApi, analyticsApi } from './api';
 import CityChangeLog from './CityChangeLog';
+import { isPipUrl, pipDisplayLabel } from './pipLabel';
 
 const CITIES: City[] = [
   'Омск',
@@ -1087,13 +1088,13 @@ function App() {
                                       }
                                     }
                                   }}
-                                  title={leader.pipName ? `Открыть ИПВ для ${leader.name}` : 'Нет ИПВ'}
+                                  title={leader.pipName ? (isPipUrl(leader.pipName) ? leader.pipName : `Открыть ИПВ для ${leader.name}`) : 'Нет ИПВ'}
                                   style={{ 
                                     cursor: leader.pipName ? 'pointer' : 'default',
                                     textDecoration: leader.pipName ? 'underline' : 'none'
                                   }}
                                 >
-                                  {leader.pipName || '—'}
+                                  {pipDisplayLabel(leader.pipName)}
                                 </strong>
                               </div>
                                 {leader.pipEndDate && (
